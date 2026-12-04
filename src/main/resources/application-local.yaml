@@ -1,7 +1,13 @@
-# 临时学习模式：不连接 Redis / Chroma，聊天仍调用真实模型服务。
-# IDEA 的 Active profiles 填 local，或启动时传 --spring.profiles.active=local。
+# local：日常学习和调试，不需要启动 Redis、Chroma 或其他数据库。
+# 启用方式：IDEA Active profiles=local；不填时也会使用公共配置中的默认 local。
+# 会话保存在当前 JVM 内存里，窗口最多 20 条消息；重启后丢失，多进程不共享。
+# 保留聊天、SSE、结构化输出、图片理解、天气/时间工具；仍需 DASHSCOPE_API_KEY。
+# RAG、Embedding、向量记忆和文档入库 Service 不在 local 中创建。
+# local 和 prod 只能选择一个，不要同时填写 local,prod。
 spring:
   autoconfigure:
+    # Java @Profile 关闭手动创建的中间件 Bean；下面关闭 Starter 提供的自动配置。
+    # 两处一起处理，避免聊天调用或健康检查仍尝试访问 Redis。
     exclude:
       - org.springframework.ai.model.chat.memory.redis.autoconfigure.RedisChatMemoryAutoConfiguration
       - org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration

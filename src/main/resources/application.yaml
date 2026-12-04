@@ -1,38 +1,47 @@
+# 公共配置：local 和 prod 都会读取；环境专属配置放到 application-{profile}.yaml。
+# 加载顺序：公共配置 → 当前 Profile 配置；环境变量和启动参数还可以覆盖文件值。
 spring:
+  application:
+    name: spring-ai-demo
+  profiles:
+    # 没有显式选择环境时使用 local，避免开发时意外连接外部存储。
+    # IDEA 的 Active profiles、SPRING_PROFILES_ACTIVE 或启动参数可以覆盖它。
+    default: local
   mvc:
     problemdetails:
       enabled: true
-  application:
-    name: spring-ai-demo
   ai:
     openai:
-      base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
+      # local/prod 都调用真实模型服务，不是离线模型或模拟回答。
+      base-url: ${AI_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+      # 密钥只通过环境变量注入；不要把真实密钥提交到 Git。
       api-key: ${DASHSCOPE_API_KEY}
       chat:
-        timeout: 60s
+        timeout: ${AI_CHAT_TIMEOUT:60s}
         options:
-          model: qwen3.8-27b
-      embedding:
-        options:
-          model: ${AI_EMBEDDING_MODEL:qwen3.7-text-embedding-flash}
-        dimensions: ${AI_EMBEDDING_DIMENSIONS:1024}
-        timeout: 60s
-    chat:
-      memory:
-        redis:
-          host: localhost
-          port: 6379
+          # 这里是 local 的默认值；prod 文件要求显式提供 AI_CHAT_MODEL。
+          model: ${AI_CHAT_MODEL:qwen3.8-27b}
     model:
+      # 禁止自动创建 Embedding；prod 中由 Java 配置创建，local 中不创建。
       embedding: none
     vectorstore:
+      # 禁止自动创建默认向量库；prod 中分别创建知识库与记忆库。
       type: none
+
+server:
+  port: ${SERVER_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # 默认只暴露健康检查，不在 HTTP 接口暴露环境变量及配置详情。
+        include: health
 
 app:
   ai:
-    chroma-base-url: ${CHROMA_BASE_URL:http://localhost:8000}
-    # 保留已有 collection 名称，避免升级配置时丢失对已有数据的引用。
-    knowledge-collection: ${KNOWLEDGE_COLLECTION:knowledge-base-text-embedding-v4-1024-v1}
-    memory-collection: ${MEMORY_COLLECTION:chat-memory-text-embedding-v4-1024-v1}
+    # 图片理解默认沿用聊天模型；需要视觉模型时通过 AI_IMAGE_MODEL 单独设置。
     image-model: ${AI_IMAGE_MODEL:${spring.ai.openai.chat.options.model}}
+    # 同步/流式工具调用都受限；不是整个请求的总 Token 或时间预算。
     max-tool-rounds: 5
     max-tool-calls: 10

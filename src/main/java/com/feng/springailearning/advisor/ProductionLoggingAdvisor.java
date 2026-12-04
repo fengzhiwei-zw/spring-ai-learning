@@ -32,20 +32,20 @@ import reactor.core.publisher.SignalType;
 /**
  * Metadata logging for synchronous and streaming Spring AI calls.
  *
- * <p>Prompt/completion bodies are disabled by default. Prefer Spring AI's
+ * <p>
+ * Prompt/completion bodies are disabled by default. Prefer Spring AI's
  * Micrometer observations for metrics and traces; this advisor adds concise,
- * searchable application logs.</p>
+ * searchable application logs.
+ * </p>
  */
 public final class ProductionLoggingAdvisor implements CallAdvisor, StreamAdvisor {
 
     private static final Logger log = LoggerFactory.getLogger(ProductionLoggingAdvisor.class);
 
     private static final Pattern BEARER_TOKEN = Pattern.compile(
-            "(?i)([\"']?authorization[\"']?\\s*[:=]\\s*[\"']?bearer\\s+)[^\\s,;\"']+"
-    );
+            "(?i)([\"']?authorization[\"']?\\s*[:=]\\s*[\"']?bearer\\s+)[^\\s,;\"']+");
     private static final Pattern SECRET_VALUE = Pattern.compile(
-            "(?i)([\"']?(?:api[-_]?key|access[-_]?token|secret|password)[\"']?\\s*[:=]\\s*)(?:\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|[^\\s,;]+)"
-    );
+            "(?i)([\"']?(?:api[-_]?key|access[-_]?token|secret|password)[\"']?\\s*[:=]\\s*)(?:\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|[^\\s,;]+)");
 
     private final int order;
     private final boolean logContent;
@@ -74,7 +74,8 @@ public final class ProductionLoggingAdvisor implements CallAdvisor, StreamAdviso
                         if (aggregated.get() != null) {
                             logSuccess(requestId, conversationRef, durationMs, aggregated.get());
                         } else {
-                            log.warn("ai.stream.completed requestId={} conversationRef={} durationMs={} responsePresent=false",
+                            log.warn(
+                                    "ai.stream.completed requestId={} conversationRef={} durationMs={} responsePresent=false",
                                     requestId, conversationRef, durationMs);
                         }
                     })
@@ -129,8 +130,7 @@ public final class ProductionLoggingAdvisor implements CallAdvisor, StreamAdviso
             long durationMs = Duration.ofNanos(System.nanoTime() - startedNanos).toMillis();
             logSuccess(requestId, conversationRef, durationMs, response);
             return response;
-        }
-        catch (RuntimeException ex) {
+        } catch (RuntimeException ex) {
             long durationMs = Duration.ofNanos(System.nanoTime() - startedNanos).toMillis();
             logFailure(requestId, conversationRef, durationMs, ex);
             throw ex;
@@ -194,8 +194,7 @@ public final class ProductionLoggingAdvisor implements CallAdvisor, StreamAdviso
             log.error(
                     "ai.call.failed requestId={} conversationRef={} durationMs={} errorType={}",
                     requestId, conversationRef, durationMs, errorType, ex);
-        }
-        else {
+        } else {
             // Exception messages can contain provider payloads, prompts, or secrets.
             log.error(
                     "ai.call.failed requestId={} conversationRef={} durationMs={} errorType={}",
@@ -237,8 +236,7 @@ public final class ProductionLoggingAdvisor implements CallAdvisor, StreamAdviso
             byte[] digest = MessageDigest.getInstance("SHA-256")
                     .digest(value.getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(digest).substring(0, length);
-        }
-        catch (NoSuchAlgorithmException ex) {
+        } catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException("SHA-256 is unavailable", ex);
         }
     }

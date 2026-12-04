@@ -37,9 +37,9 @@ public class Stage3Controller {
     private final String imageModel;
 
     public Stage3Controller(@Qualifier("structuredChatClient") ChatClient chatClient,
-                            @Qualifier("chatClient") ChatClient conversationalClient,
-                            Validator validator,
-                            @Value("${app.ai.image-model}") String imageModel) {
+            @Qualifier("chatClient") ChatClient conversationalClient,
+            Validator validator,
+            @Value("${app.ai.image-model}") String imageModel) {
         this.chatClient = chatClient;
         this.conversationalClient = conversationalClient;
         this.validator = validator;
@@ -50,43 +50,48 @@ public class Stage3Controller {
      * 1. 外部模板文件调用
      */
     @GetMapping("/review")
-    public String reviewCode(@RequestParam @NotBlank @Size(max = 64000) String code, @RequestParam(required = false) String sessionId, HttpSession session) {
+    public String reviewCode(@RequestParam @NotBlank @Size(max = 64000) String code,
+            @RequestParam(required = false) String sessionId, HttpSession session) {
         // 1. 加载模板文件
         PromptTemplate template = new PromptTemplate(new ClassPathResource("prompts/code-review.st"));
         // 2. 注入变量生成 Prompt 对象
         Prompt prompt = template.create(Map.of(
                 "language", "java",
-                "code", code)
-        );
+                "code", code));
         // 3. 调用模型
         return AiResponses.text(chatClient.prompt(prompt)
-                .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID, ConversationIds.resolve(sessionId, session)))
+                .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID,
+                        ConversationIds.resolve(sessionId, session)))
                 .call().content());
     }
 
     // 2. 结构化输出 - 单对象
     public record Book(@NotBlank String title, @NotBlank String author,
-                       @NotNull @Positive Integer year, @NotBlank String reason) {
+            @NotNull @Positive Integer year, @NotBlank String reason) {
     }
 
     @GetMapping("/book")
-    public Book getBook(@RequestParam @NotBlank @Size(max = 1000) String topic, @RequestParam(required = false) String sessionId, HttpSession session) {
+    public Book getBook(@RequestParam @NotBlank @Size(max = 1000) String topic,
+            @RequestParam(required = false) String sessionId, HttpSession session) {
         return AiResponses.structured(() -> chatClient.prompt()
                 .user(promptUserSpec -> promptUserSpec.text("推荐一本关于{topic}的书")
                         .param("topic", topic))
-                .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID, ConversationIds.resolve(sessionId, session)))
+                .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID,
+                        ConversationIds.resolve(sessionId, session)))
                 .call()
                 .entity(Book.class, spec -> spec.validateSchema()), validator);
     }
 
     // 3. 结构化输出 - 列表泛型
     @GetMapping("/books")
-    public List<Book> getBooks(@RequestParam @NotBlank @Size(max = 1000) String topic, @RequestParam @Min(1) @Max(10) int count,
-                               @RequestParam(required = false) String sessionId, HttpSession session) {
+    public List<Book> getBooks(@RequestParam @NotBlank @Size(max = 1000) String topic,
+            @RequestParam @Min(1) @Max(10) int count,
+            @RequestParam(required = false) String sessionId, HttpSession session) {
         List<Book> books = AiResponses.structured(() -> chatClient.prompt()
                 .user(promptUserSpec -> promptUserSpec.text("推荐{count}本关于{topic}的书")
                         .params(Map.of("topic", topic, "count", count)))
-                .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID, ConversationIds.resolve(sessionId, session)))
+                .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID,
+                        ConversationIds.resolve(sessionId, session)))
                 .call()
                 .entity(new ParameterizedTypeReference<List<Book>>() {
                 }, spec -> spec.validateSchema()), validator);
@@ -100,16 +105,17 @@ public class Stage3Controller {
     // 4. Schema 校验反馈重试 + 显式业务校验
     public record StockInfo(
             @NotBlank String ticker,
-            @NotNull @Min(0) Double price
-    ) {
+            @NotNull @Min(0) Double price) {
     }
 
     @GetMapping("/stock")
-    public StockInfo getStock(@RequestParam @NotBlank @Size(max = 16000) String text, @RequestParam(required = false) String sessionId, HttpSession session) {
+    public StockInfo getStock(@RequestParam @NotBlank @Size(max = 16000) String text,
+            @RequestParam(required = false) String sessionId, HttpSession session) {
         return AiResponses.structured(() -> chatClient.prompt()
                 .user(promptUserSpec -> promptUserSpec.text("提取文本中的股票代码和价格：{text}")
                         .param("text", text))
-                .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID, ConversationIds.resolve(sessionId, session)))
+                .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID,
+                        ConversationIds.resolve(sessionId, session)))
                 .call()
                 .entity(StockInfo.class, spec -> spec.validateSchema()), validator);
     }
@@ -120,8 +126,10 @@ public class Stage3Controller {
         return AiResponses.text(chatClient.prompt()
                 .options(OpenAiChatOptions.builder().model(imageModel))
                 .user(u -> u.text("描述这张图片")
-                        .media(MimeTypeUtils.IMAGE_PNG, new ClassPathResource("static/demo.png")))
-                .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID, ConversationIds.resolve(sessionId, session)))
+                        .media(MimeTypeUtils.IMAGE_PNG,
+                                new ClassPathResource("static/demo.png")))
+                .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID,
+                        ConversationIds.resolve(sessionId, session)))
                 .call()
                 .content());
     }
@@ -133,7 +141,8 @@ public class Stage3Controller {
             @RequestParam(required = false) String sessionId, HttpSession session) {
         return AiResponses.text(conversationalClient.prompt()
                 .user(msg)
-                .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID, ConversationIds.resolve(sessionId, session)))
+                .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID,
+                        ConversationIds.resolve(sessionId, session)))
                 .call()
                 .content());
     }

@@ -28,7 +28,7 @@ import java.security.NoSuchAlgorithmException;
 import java.io.IOException;
 
 @Service
-@Profile("!local")
+@Profile("prod")
 public class DocumentIngestionService {
 
     private static final Logger log = LoggerFactory.getLogger(DocumentIngestionService.class);
@@ -50,7 +50,7 @@ public class DocumentIngestionService {
 
         // 2. 分块（非常重要！）
         TokenTextSplitter splitter = TokenTextSplitter.builder()
-                .withChunkSize(800)          // 每块目标 token 数
+                .withChunkSize(800) // 每块目标 token 数
                 .withMinChunkSizeChars(350)
                 .withMinChunkLengthToEmbed(5)
                 .withMaxNumChunks(10000)

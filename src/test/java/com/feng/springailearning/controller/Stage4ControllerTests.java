@@ -45,7 +45,9 @@ class Stage4ControllerTests {
     void modelFailureDoesNotLeaveHalfTurnInMemory() {
         memory.add("one", List.of(new UserMessage("旧问题"), new AssistantMessage("旧答案")));
         var before = List.copyOf(memory.get("one"));
-        model.responder = prompt -> { throw new IllegalStateException("模拟模型失败"); };
+        model.responder = prompt -> {
+            throw new IllegalStateException("模拟模型失败");
+        };
         assertThatThrownBy(() -> controller.model("新问题", "one", new MockHttpSession()))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(memory.get("one")).containsExactlyElementsOf(before);
@@ -53,7 +55,7 @@ class Stage4ControllerTests {
 
     @Test
     void parseFailureAndInvalidAgeDoNotPolluteMemory() {
-        for (String output : new String[]{"not-json", "{\"name\":\"小明\",\"age\":-1}"}) {
+        for (String output : new String[] { "not-json", "{\"name\":\"小明\",\"age\":-1}" }) {
             model.responder = prompt -> StubChatModel.reply(output);
             assertThatThrownBy(() -> controller.format("我的资料", "one", new MockHttpSession()))
                     .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);

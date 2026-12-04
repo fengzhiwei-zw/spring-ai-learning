@@ -13,7 +13,8 @@ final class ConversationIds {
         if (requestedId == null) {
             return "http:" + session.getId();
         }
-        if (requestedId.isBlank() || requestedId.length() > 128 || requestedId.chars().anyMatch(Character::isISOControl)) {
+        if (requestedId.isBlank() || requestedId.length() > 128
+                || requestedId.chars().anyMatch(Character::isISOControl)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "sessionId 必须为 1～128 个非空白字符且不能包含控制字符");
         }
         return requestedId;

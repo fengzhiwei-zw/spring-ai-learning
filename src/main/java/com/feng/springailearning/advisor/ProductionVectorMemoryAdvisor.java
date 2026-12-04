@@ -27,9 +27,11 @@ import org.springframework.util.StringUtils;
 /**
  * Production-oriented long-term memory advisor for Spring AI 2.0.x.
  *
- * <p>This advisor deliberately does not persist raw chat messages. Long-term
+ * <p>
+ * This advisor deliberately does not persist raw chat messages. Long-term
  * facts are written explicitly through {@link LongTermMemoryWriter}, preventing
- * duplication with MessageChatMemoryAdvisor / MessageWindowChatMemory.</p>
+ * duplication with MessageChatMemoryAdvisor / MessageWindowChatMemory.
+ * </p>
  */
 public final class ProductionVectorMemoryAdvisor implements BaseAdvisor, MemoryAdvisor {
 
@@ -130,8 +132,7 @@ public final class ProductionVectorMemoryAdvisor implements BaseAdvisor, MemoryA
             return request.mutate()
                     .prompt(request.prompt().augmentSystemMessage(augmented))
                     .build();
-        }
-        catch (RuntimeException ex) {
+        } catch (RuntimeException ex) {
             if (!this.failOpen) {
                 throw ex;
             }
@@ -172,8 +173,10 @@ public final class ProductionVectorMemoryAdvisor implements BaseAdvisor, MemoryA
             String updatedAt = escapeXml(Objects.toString(metadata.getOrDefault(META_UPDATED_AT, "unknown")));
             String entry = "<memory-entry type=\"%s\" updated-at=\"%s\">%s</memory-entry>"
                     .formatted(type, updatedAt, escapeXml(document.getText()));
-            if (seen.add(entry) && result.length() + entry.length() + (result.isEmpty() ? 0 : 1) <= this.maxInjectedCharacters) {
-                if (!result.isEmpty()) result.append('\n');
+            if (seen.add(entry)
+                    && result.length() + entry.length() + (result.isEmpty() ? 0 : 1) <= this.maxInjectedCharacters) {
+                if (!result.isEmpty())
+                    result.append('\n');
                 result.append(entry);
             }
         }
@@ -196,8 +199,7 @@ public final class ProductionVectorMemoryAdvisor implements BaseAdvisor, MemoryA
         try {
             int requested = Integer.parseInt(value.toString());
             return Math.clamp(requested, 1, 20);
-        }
-        catch (NumberFormatException ex) {
+        } catch (NumberFormatException ex) {
             return this.defaultTopK;
         }
     }
@@ -224,4 +226,3 @@ public final class ProductionVectorMemoryAdvisor implements BaseAdvisor, MemoryA
                 .replace("'", "&apos;");
     }
 }
-

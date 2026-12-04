@@ -44,7 +44,10 @@
 ```text
 src/main/java/com/feng/springailearning/
 ├── SpringAiDemoApplication.java
-├── config/ChatClientConfig.java          # 模型、向量库、记忆、Advisor 和工具装配
+├── config/
+│   ├── ChatClientConfig.java            # 按 Profile 装配模型、存储、记忆和 Advisor
+│   ├── RedisConnectionConfig.java       # prod 的 Redis 认证、TLS、连接超时
+│   └── ProfileSelectionConfig.java      # 环境互斥及 prod 必填参数校验
 ├── controller/
 │   ├── ChatController.java              # 基础对话、SSE、角色和参数示例
 │   ├── Stage3Controller.java            # Prompt、结构化输出、多模态
@@ -56,8 +59,9 @@ src/main/java/com/feng/springailearning/
     ├── ProductionVectorMemoryAdvisor.java
     └── LongTermMemoryWriter.java
 src/main/resources/
-├── application.yaml
-├── application-local.yaml               # 无 Redis / Chroma 的临时学习模式
+├── application.yaml                     # 公共配置，默认使用 local
+├── application-local.yaml               # 内存会话，不依赖 Redis / Chroma
+├── application-prod.yaml                # Redis / Chroma / Embedding / RAG 完整模式
 ├── prompts/code-review.st
 └── static/demo.png                       # 红、绿、蓝三色测试图片
 src/test/java/com/feng/springailearning/
@@ -68,97 +72,141 @@ doc/
 └── step/                                # 阶段 1～3 学习笔记
 ```
 
-## 本地运行
+## 环境配置与启动
 
-### 无中间件临时启动（local）
+### 三份配置各自负责什么
 
-只想先测试聊天功能时，不必启动 Redis、Chroma 或其他数据库。使用 `local` Profile：
+Spring Boot 先读取公共配置，再叠加所选环境的配置；同名配置由环境文件覆盖。环境变量和命令行参数还可以覆盖文件中的配置。详见 [Spring Boot Profiles](https://docs.spring.io/spring-boot/reference/features/profiles.html) 和 [外部化配置](https://docs.spring.io/spring-boot/reference/features/external-config.html)。
+
+| 文件 | 职责 |
+| --- | --- |
+| `src/main/resources/application.yaml` | 共同使用的模型地址、API Key、HTTP 端口、工具预算与健康接口；`spring.profiles.default: local` 指定默认环境 |
+| `src/main/resources/application-local.yaml` | 关闭 Redis 自动配置，配合 `@Profile("local")` 使用内存会话 |
+| `src/main/resources/application-prod.yaml` | 完整模式专用的模型选择、Embedding、Redis、Chroma、索引与 collection 配置 |
+
+这里的 `local`、`prod` 是项目约定的环境名称。`@Profile("local")` 表示只有当前环境包含 `local` 时才创建该 Bean；`@Profile("prod")` 同理。配置文件决定参数，注解决定创建哪些组件，二者一起完成切换。
+
+**不指定环境时默认使用 `local`；完整模式必须显式选择 `prod`。** 旧版“移除 local 即使用完整模式”的说明不再适用。项目会拒绝 `local,prod` 同时启用，或仅启用未定义的环境，避免出现混合装配。
+
+| 功能 | local | prod |
+| --- | --- | --- |
+| 聊天、SSE、角色、结构化输出、代码审查、图片理解 | 保留，使用真实模型；图片需视觉模型支持 | 保留，使用真实模型 |
+| 天气 / 时间工具 | 保留，天气为模拟数据 | 同左 |
+| 会话记忆 | JVM 内存，最多 20 条消息 | Redis 持久存储，窗口最多 20 条消息 |
+| Redis / Chroma / Embedding Bean | 不创建 | 创建并使用真实服务 |
+| RAG | 不装配 | 普通对话客户端装配 |
+| 文档入库 Service | 不创建 | 创建；仍需代码调用，没有新增 HTTP 导入接口 |
+| 向量记忆 | 不创建 | 创建存储与 Advisor Bean；长期记忆 Advisor 仍未加入聊天链路 |
+
+`local` 会话在重启后丢失，多个进程不共享；它免除存储中间件，但仍需要模型网络与 API Key。`prod` 表示本 Demo 的完整依赖模式，启用它不会自动安装或启动 Redis、Chroma。
+
+### 在 IDEA 中切换
+
+1. 打开 **Run → Edit Configurations…**，选择启动类为 `SpringAiDemoApplication` 的配置。
+2. 在 **Active profiles** 中填写 `local` 或 `prod`，每次只选一个。若字段没有显示，通过 **Modify options** 添加 **Active profiles**。
+3. 在 **Environment variables** 中填写对应环境变量。若字段隐藏，也可通过 **Modify options** 添加。不要把真实密钥写入 YAML 或提交到 Git。
+4. 点击 **Apply → OK**，停止当前进程，再用选中的配置启动。切换 Profile 需要重新启动，修改选项不会改变已经运行的进程。
+
+建议复制成两份运行配置，分别命名为 `SpringAiDemoApplication-local` 与 `SpringAiDemoApplication-prod`，各自保存 Profile 和环境变量，之后在右上角运行配置下拉框切换。
+
+**local 最少填写：**
+
+```text
+Active profiles: local
+Environment variables:
+DASHSCOPE_API_KEY=你的实际密钥
+```
+
+**prod 最少填写以下六项**，值必须与自己的模型账号和中间件服务匹配。下面是填写格式示例，需替换示例值：
+
+```text
+Active profiles: prod
+Environment variables:
+DASHSCOPE_API_KEY=你的实际密钥
+AI_CHAT_MODEL=你的对话模型名称
+AI_EMBEDDING_MODEL=你的Embedding模型名称
+AI_EMBEDDING_DIMENSIONS=1024
+REDIS_HOST=127.0.0.1
+CHROMA_BASE_URL=http://127.0.0.1:8000
+```
+
+IDEA 的环境变量编辑器可以逐项添加；使用单行输入框时按其格式以分号分隔。`1024` 只是维度示例，须使用模型实际支持、且与 collection 一致的维度。Redis 若启用认证，继续添加 `REDIS_USERNAME`、`REDIS_PASSWORD`；需要 TLS 时添加 `REDIS_SSL=true`。本项目没有加入自动读取 `.env` 文件的机制，配置应放到 IDEA 的环境变量字段或实际进程环境中。
+
+保持环境选择的来源一致：使用 **Active profiles** 时，删除环境变量中冲突的 `SPRING_PROFILES_ACTIVE`，以及 **Program arguments** 中冲突的 `--spring.profiles.active=...`。命令行参数的优先级可能覆盖预期选择。启动日志会显示所选 Profile；未显式选择时会显示回退到默认 `local`。
+
+### prod 连接参数说明
+
+启动前准备 JDK 21、可用模型账号，以及以下服务：
+
+- 单节点 Redis，支持 RedisJSON 与搜索索引能力。仅提供基础命令的 Redis 实例不足以支撑当前会话仓库。
+- 与本项目 Spring AI 2.0.0 客户端 `/api/v2` 兼容的 Chroma，且应用具有相应租户、数据库和 collection 的访问权限。
+
+| 环境变量 | 缺省值 / 要求 | 用途 |
+| --- | --- | --- |
+| `DASHSCOPE_API_KEY` | local / prod 均需提供 | 模型 API Key |
+| `AI_BASE_URL` | `https://dashscope.aliyuncs.com/compatible-mode/v1` | 对话、图片和 Embedding 共用的兼容服务地址 |
+| `AI_CHAT_MODEL` | local 为 `qwen3.8-27b`；prod 必填 | 对话模型 |
+| `AI_IMAGE_MODEL` | 沿用对话模型 | 图片理解模型 |
+| `AI_EMBEDDING_MODEL` / `AI_EMBEDDING_DIMENSIONS` | prod 必填 | Embedding 模型及维度 |
+| `AI_CHAT_TIMEOUT` / `AI_EMBEDDING_TIMEOUT` | `60s` / `60s` | 单次模型请求超时，不是整个任务总时限 |
+| `REDIS_HOST` / `REDIS_PORT` | prod 地址必填 / `6379` | Redis 主机与端口 |
+| `REDIS_USERNAME` / `REDIS_PASSWORD` | 空 | Redis ACL 用户名与密码，按服务要求填写 |
+| `REDIS_SSL` | `false` | 开启时使用 JVM 证书信任配置 |
+| `REDIS_CONNECT_TIMEOUT` / `REDIS_READ_TIMEOUT` | `5s` / `5s` | 连接与读取超时，必须是正毫秒数 |
+| `REDIS_MEMORY_INDEX` / `REDIS_MEMORY_PREFIX` | `chat-memory-idx` / `chat-memory:` | 消息索引与键前缀 |
+| `REDIS_MEMORY_TTL` | `7d` | Redis 消息保留期；与 20 条消息的上下文窗口是两个概念 |
+| `REDIS_INITIALIZE_SCHEMA` | `true` | 创建消息索引；已有匹配索引时可设为 `false` |
+| `CHROMA_BASE_URL` | prod 必填 | 包含协议的 Chroma 地址 |
+| `CHROMA_KEY_TOKEN` | 空 | 可选认证，发送 `X-Chroma-Token` 请求头；需匹配服务端认证方式 |
+| `CHROMA_CONNECT_TIMEOUT` / `CHROMA_READ_TIMEOUT` | `5s` / `30s` | Chroma HTTP 连接与读取超时 |
+| `CHROMA_TENANT` / `CHROMA_DATABASE` | `SpringAiTenant` / `SpringAiDatabase` | 与原客户端默认值一致，可覆盖 |
+| `CHROMA_INITIALIZE_SCHEMA` | `true` | 缺少资源时创建；设为 `false` 要求资源已存在，启动时仍会访问 Chroma |
+| `KNOWLEDGE_COLLECTION` / `MEMORY_COLLECTION` | 见下文 | 知识库与记忆库名称 |
+| `SERVER_PORT` | `8080` | 应用 HTTP 端口 |
+
+Redis 连接统一读取 `spring.data.redis.*`。项目新增的 `RedisConnectionConfig` 将这些属性传给 Spring AI 使用的 Jedis 客户端，使用户名、密码、TLS 和超时实际生效；当前只支持单节点 host/port，URL、Cluster、Sentinel 与主从配置会明确报错。消息仓库的索引、键前缀与 TTL 使用本项目 2.0.0 的 `spring.ai.chat.memory.redis.*` 属性，二者职责不同。
+
+`spring.ai.model.embedding: none` 与 `spring.ai.vectorstore.type: none` 只关闭相应自动配置。`prod` 仍通过 `@Bean` 手动创建 Embedding 和两个 Chroma 向量库；`local` 则不创建这些 Bean。`prod` 启动前会严格检查六项必填参数，缺少或留空时直接报错；有参数并不代表服务可达或模型有权限，仍需实际连接验证。
+
+为兼容已有数据，collection 默认保留 `knowledge-base-text-embedding-v4-1024-v1` 和 `chat-memory-text-embedding-v4-1024-v1`。名称中的模型标识来自历史配置，不会自动迁移数据。更换 Embedding 模型或维度时，设置新的 collection 名并重新入库；相同维度也不应混用不同模型生成的向量。多个环境共享服务时，应分别设置索引、键前缀及 collection 名，或使用独立实例。
+
+### 使用命令行启动
+
+local 无需准备中间件：
 
 ```bash
 export DASHSCOPE_API_KEY='替换为你的 API Key'
+./mvnw spring-boot:run
+# 也可以显式选择：
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 ```
 
-IDEA 中打开 **Run → Edit Configurations → SpringAiDemoApplication**，将 **Active profiles** 设为 `local`，点击 Run。当前本机运行配置已经这样设置。
+prod 配置好上述必填环境变量并启动中间件后执行：
 
-| 功能 | local 模式 |
-| --- | --- |
-| 普通聊天、SSE、角色与创意调用 | 保留，仍调用配置的真实模型 |
-| 结构化输出、代码审查、图片理解 | 保留；图片仍需视觉模型支持 |
-| 天气 / 时间工具 | 保留；天气仍是模拟数据 |
-| 会话记忆 | 使用 `InMemoryChatMemoryRepository`，保留 20 条消息窗口 |
-| Redis / Chroma / Embedding Bean | 不创建，也不连接这些服务 |
-| RAG、向量记忆、文档入库 Service | 在此 Profile 下停用 |
+```bash
+./mvnw spring-boot:run -Dspring-boot.run.profiles=prod
+```
 
-内存会话会在应用重启后丢失，多个应用进程之间也不共享。`local` 免除存储中间件，但不是离线模型模式，仍需要可用的模型服务和 API Key。这里使用 Spring AI 提供的 [内存记忆仓库](https://docs.spring.io/spring-ai/reference/api/chat-memory.html)。
+Windows 使用 `mvnw.cmd`。打包后，同一个 JAR 可以通过启动参数选择环境，不必分别打包：
 
-验证启动：
+```bash
+./mvnw -DskipTests package
+java -jar target/spring-ai-learning-0.0.1-SNAPSHOT.jar --spring.profiles.active=local
+# 停止前一个进程，再启动另一种环境：
+java -jar target/spring-ai-learning-0.0.1-SNAPSHOT.jar --spring.profiles.active=prod
+```
+
+`-DskipTests` 仅跳过测试执行，不会免除应用启动所需的参数和服务。也可通过 `SPRING_PROFILES_ACTIVE=prod` 选择环境，避免同时配置多个冲突来源。
+
+### 验证调用
+
+先验证启动：
 
 ```bash
 curl http://localhost:8080/actuator/health
 ```
 
-正常返回 HTTP 200 和 `"status":"UP"`。聊天及会话记忆的验证命令见下方“验证调用”。恢复 Redis + Chroma 模式时，移除 `local` Profile，并准备下面的依赖服务。
-
-### 1. 准备依赖服务
-
-本节及下面未指定 Profile 的启动命令使用默认完整模式。
-
-- JDK 21，以及可下载 Maven 依赖的网络环境。
-- 可用的 DashScope API Key，以及账号有权限调用的对话模型和 Embedding 模型。
-- Redis：默认 `localhost:6379`。需要支持 RedisJSON 和搜索索引能力，例如 Redis Stack；仅有基础 Redis 命令的实例不足以支持当前记忆仓库。
-- Chroma：默认 `http://localhost:8000`，需与当前客户端的 `/api/v2` 接口兼容。
-
-Redis 和 Chroma 的安装可参考 [Spring AI 对话记忆文档](https://docs.spring.io/spring-ai/reference/api/chat-memory.html) 与 [Chroma 集成文档](https://docs.spring.io/spring-ai/reference/api/vectordbs/chroma.html)。在线文档可能随版本更新，配置项应优先核对项目使用的 2.0.0 依赖。
-
-### 2. 配置模型
-
-```bash
-export DASHSCOPE_API_KEY='替换为你的 API Key'
-```
-
-启动 IDE 中的应用时，也需要在 Run Configuration 中设置此环境变量。
-
-模型和服务地址均从 `application.yaml` 注入，Java 配置负责装配：
-
-| 配置 | 当前值 | 位置 |
-| --- | --- | --- |
-| 对话服务地址 | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `application.yaml` |
-| 对话模型 | `qwen3.8-27b` | `application.yaml` |
-| Embedding 地址 | 同上 | 复用 `spring.ai.openai.base-url` |
-| Embedding 模型 | `qwen3.7-text-embedding-flash` | `spring.ai.openai.embedding.options.model` |
-| 向量维度 | `1024` | `spring.ai.openai.embedding.dimensions` |
-| Redis 地址 | `localhost:6379` | `application.yaml` |
-| Chroma 地址 | `http://localhost:8000` | `app.ai.chroma-base-url` |
-
-模型名称是配置中的当前值，请先确认账号权限、模型可用性及 Embedding 维度支持情况。可通过 `AI_EMBEDDING_MODEL`、`AI_EMBEDDING_DIMENSIONS`、`CHROMA_BASE_URL`、`AI_IMAGE_MODEL` 覆盖对应参数。对话与 Embedding 请求超时均配置为 60 秒；这是单次外部请求超时，不是整个对话任务的总时限。
-
-`spring.ai.model.embedding: none` 和 `spring.ai.vectorstore.type: none` 用来关闭相应自动配置；默认模式仍通过 `@Bean` 手动创建 Embedding 和两个 Chroma 向量库，因此需要这些服务。`local` 模式同时停用这些手工 Bean。
-
-> 知识库 collection 为 `knowledge-base-text-embedding-v4-1024-v1`，记忆 collection 为 `chat-memory-text-embedding-v4-1024-v1`。名称中的模型标识与当前 Embedding 配置不一致。切换 Embedding 模型或维度时，建议新建 collection 并重新入库，避免混用不同模型生成的向量。
-
-### 3. 启动应用
-
-在项目根目录执行：
-
-```bash
-./mvnw spring-boot:run
-```
-
-Windows 使用 `mvnw.cmd spring-boot:run`。默认 HTTP 端口为 `8080`。
-
-打包运行：
-
-```bash
-./mvnw -DskipTests package
-java -jar target/spring-ai-learning-0.0.1-SNAPSHOT.jar
-```
-
-`-DskipTests` 只跳过测试执行；应用启动仍需要所选模式的配置和服务。打包后使用 local 模式可执行 `java -jar target/spring-ai-learning-0.0.1-SNAPSHOT.jar --spring.profiles.active=local`。
-
-### 4. 验证调用
-
-下面是当前接口的调用示例。默认完整模式的对话客户端使用 RAG，空召回允许继续普通回答，但不会对向量服务故障自动降级。`local` 模式不装配 RAG，直接使用模型和内存会话。代码审查、结构化提取和图片接口使用独立客户端。
+正常返回 HTTP 200 和 `"status":"UP"`。健康检查通过不等于模型与 Chroma 的业务链路已经通过；继续调用聊天接口验证。`prod` 的普通对话会使用 RAG，空召回允许继续回答，但向量服务故障不会自动降级。`local` 直接使用模型与内存会话。代码审查、结构化提取和图片接口使用独立客户端。
 
 同步对话与会话记忆：
 
@@ -217,8 +265,8 @@ curl --get 'http://localhost:8080/chat' \
 ```text
 ChatController / Stage3Controller
   → ChatClient（默认系统提示词、模型选项、天气和时间工具）
-  → MessageChatMemoryAdvisor：读取 Redis 会话，完成后写回
-  → RetrievalAugmentationAdvisor：查询改写 → Embedding → Chroma 知识库检索
+  → MessageChatMemoryAdvisor：读取会话（local 内存 / prod Redis），完成后写回
+  → RetrievalAugmentationAdvisor（仅 prod）：查询改写 → Embedding → Chroma 知识库检索
   → ToolCallingAdvisor：模型请求工具 → 执行工具 → 回传结果 → 继续调用模型
   → 模型服务 → 最终回答
 
@@ -269,7 +317,7 @@ ChatController / Stage3Controller
 ./mvnw test
 ```
 
-当前有 33 项可重复测试，覆盖会话隔离、输入与输出校验、Prompt 顺序、失败记忆、RAG 空检索、真实 Java 工具执行、工具预算、SSE 取消、日志脱敏、Redis 配置及文档入库。新增 `LocalProfileTests` 不替换中间件 Bean，验证 local 的真实装配、内存窗口和健康接口，确认没有创建 Redis、Chroma、Embedding、RAG 和入库 Service。测试不需要真实 API Key 或正在运行的依赖服务。
+当前有 39 项可重复测试，覆盖会话隔离、输入与输出校验、Prompt 顺序、失败记忆、RAG 空检索、真实 Java 工具执行、工具预算、SSE 取消、日志脱敏、Redis 配置及文档入库。新增 `LocalProfileTests` 不替换中间件 Bean，验证 local 的真实装配、内存窗口和健康接口，确认没有创建 Redis、Chroma、Embedding、RAG 和入库 Service。新增配置测试读取实际 YAML，验证默认 local、prod 环境覆盖、Redis 认证/TLS/超时、环境互斥及缺参报错。prod 装配测试以替身隔离外部存储边界；测试不需要真实 API Key 或正在运行的依赖服务。
 
 本机在 IDEA 的 local 模式下已完成真实启动验证：健康接口返回 UP，连续两轮模型调用返回 200，第二轮能够回忆第一轮提供的名字。Redis、Chroma 完整模式仍需另外准备服务。
 

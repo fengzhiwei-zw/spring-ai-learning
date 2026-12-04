@@ -18,7 +18,7 @@ public class AiExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY, "模型服务调用失败，请检查模型名称、权限及服务配置");
     }
 
-    @ExceptionHandler({RateLimitException.class, OpenAIIoException.class, InternalServerException.class})
+    @ExceptionHandler({ RateLimitException.class, OpenAIIoException.class, InternalServerException.class })
     public ProblemDetail temporaryFailure(OpenAIException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, "模型服务暂时不可用，请稍后重试");
     }

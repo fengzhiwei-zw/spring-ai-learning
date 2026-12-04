@@ -51,9 +51,12 @@ class ChatClientConfigTests {
         VectorStore store = mock(VectorStore.class);
         when(store.similaritySearch(any(SearchRequest.class))).thenReturn(List.of());
         var rag = config.retrievalAugmentationAdvisor(store, ChatClient.builder(rewriteModel));
-        var client = config.chatClient(ChatClient.builder(model), MessageWindowChatMemory.builder().build(), rag, 5, 10);
+        var client = config.chatClient(ChatClient.builder(model), MessageWindowChatMemory.builder().build(),
+                rag, 5, 10);
         assertThat(client.prompt().user("你好，介绍一下你自己")
-                .advisors(a -> a.param(org.springframework.ai.chat.memory.ChatMemory.CONVERSATION_ID, "one")).call().content()).isEqualTo("测试回答");
+                .advisors(a -> a.param(org.springframework.ai.chat.memory.ChatMemory.CONVERSATION_ID,
+                        "one"))
+                .call().content()).isEqualTo("测试回答");
         assertThat(model.requests.getFirst().getUserMessage().getText())
                 .contains("介绍一下你自己").doesNotContain("outside your knowledge base", "can't answer");
         verify(store).similaritySearch(any(SearchRequest.class));
@@ -62,13 +65,16 @@ class ChatClientConfigTests {
     @Test
     void structuredClientDoesNotRewriteInputOrRegisterWeatherTools() {
         var model = new StubChatModel();
-        var client = new ChatClientConfig().structuredChatClient(ChatClient.builder(model), MessageWindowChatMemory.builder().build());
+        var client = new ChatClientConfig().structuredChatClient(ChatClient.builder(model),
+                MessageWindowChatMemory.builder().build());
         client.prompt().user("提取 ABC 的价格 10")
-                .advisors(a -> a.param(org.springframework.ai.chat.memory.ChatMemory.CONVERSATION_ID, "one"))
+                .advisors(a -> a.param(org.springframework.ai.chat.memory.ChatMemory.CONVERSATION_ID,
+                        "one"))
                 .call().content();
         assertThat(model.requests).hasSize(1);
         assertThat(model.requests.getFirst().getUserMessage().getText()).isEqualTo("提取 ABC 的价格 10");
-        assertThat(((org.springframework.ai.openai.OpenAiChatOptions) model.requests.getFirst().getOptions()).getToolCallbacks()).isNullOrEmpty();
+        assertThat(((org.springframework.ai.openai.OpenAiChatOptions) model.requests.getFirst().getOptions())
+                .getToolCallbacks()).isNullOrEmpty();
     }
 
     @Test
@@ -84,16 +90,19 @@ class ChatClientConfigTests {
         var client = config.chatClient(ChatClient.builder(model), MessageWindowChatMemory.builder().build(),
                 config.retrievalAugmentationAdvisor(store, ChatClient.builder(rewriteModel)), 5, 10);
         assertThat(client.prompt().user("查询上海天气")
-                .advisors(a -> a.param(org.springframework.ai.chat.memory.ChatMemory.CONVERSATION_ID, "one"))
+                .advisors(a -> a.param(org.springframework.ai.chat.memory.ChatMemory.CONVERSATION_ID,
+                        "one"))
                 .call().content()).isEqualTo("工具已执行");
         var result = model.requests.getLast().getInstructions().stream()
-                .filter(ToolResponseMessage.class::isInstance).map(ToolResponseMessage.class::cast).findFirst().orElseThrow();
+                .filter(ToolResponseMessage.class::isInstance).map(ToolResponseMessage.class::cast)
+                .findFirst().orElseThrow();
         assertThat(result.getResponses().getFirst().responseData()).contains("模拟数据", "上海");
     }
 
     public static ChatResponse weatherCall() {
         return new ChatResponse(List.of(new Generation(AssistantMessage.builder()
-                .toolCalls(List.of(new AssistantMessage.ToolCall("call-1", "function", "getCurrentWeather", "{\"city\":\"上海\"}")))
+                .toolCalls(List.of(new AssistantMessage.ToolCall("call-1", "function",
+                        "getCurrentWeather", "{\"city\":\"上海\"}")))
                 .build())));
     }
 }

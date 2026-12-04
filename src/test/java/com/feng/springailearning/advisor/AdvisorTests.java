@@ -52,10 +52,13 @@ class AdvisorTests {
                     "{\"api_key\":\"key-123\",\"password\":\"long secret with spaces\"} Authorization: Bearer token-456\nnext"))
                     .context(ChatMemory.CONVERSATION_ID, "private-conversation-id").build();
             var chain = mock(CallAdvisorChain.class);
-            when(chain.nextCall(request)).thenReturn(ChatClientResponse.builder().chatResponse(StubChatModel.reply("完成")).build());
+            when(chain.nextCall(request))
+                    .thenReturn(ChatClientResponse.builder().chatResponse(StubChatModel.reply("完成")).build());
             advisor.adviseCall(request, chain);
-            String logs = appender.list.stream().map(ILoggingEvent::getFormattedMessage).collect(java.util.stream.Collectors.joining("\n"));
-            assertThat(logs).contains("[REDACTED]").doesNotContain("key-123", "long secret with spaces", "token-456", "private-conversation-id");
+            String logs = appender.list.stream().map(ILoggingEvent::getFormattedMessage)
+                    .collect(java.util.stream.Collectors.joining("\n"));
+            assertThat(logs).contains("[REDACTED]").doesNotContain("key-123", "long secret with spaces", "token-456",
+                    "private-conversation-id");
         } finally {
             logger.detachAppender(appender);
             appender.stop();
@@ -78,15 +81,17 @@ class AdvisorTests {
 
     @Test
     void repeatedToolRequestsStopBeforeExecutingOverBudgetBatchForCallAndStream() {
-        for (boolean stream : new boolean[]{false, true}) {
+        for (boolean stream : new boolean[] { false, true }) {
             var model = new StubChatModel();
             var tool = new CounterTool();
             model.responder = prompt -> counterCall();
             var client = ChatClient.builder(model).defaultTools(tool)
                     .defaultAdvisors(new LimitedToolCallingAdvisor(2, 10)).build();
             assertThatThrownBy(() -> {
-                if (stream) client.prompt().user("一直调用").stream().content().collectList().block(Duration.ofSeconds(5));
-                else client.prompt().user("一直调用").call().content();
+                if (stream)
+                    client.prompt().user("一直调用").stream().content().collectList().block(Duration.ofSeconds(5));
+                else
+                    client.prompt().user("一直调用").call().content();
             }).isInstanceOf(LimitedToolCallingAdvisor.LimitExceededException.class);
             assertThat(tool.calls.get()).isEqualTo(2);
             assertThat(model.requests).hasSize(3);
@@ -125,7 +130,8 @@ class AdvisorTests {
         assertThatThrownBy(() -> advisor.adviseStream(request, chain).collectList().block(Duration.ofSeconds(5)))
                 .isSameAs(failure);
         var cancelled = new AtomicBoolean();
-        when(chain.nextStream(request)).thenReturn(Flux.<ChatClientResponse>never().doOnCancel(() -> cancelled.set(true)));
+        when(chain.nextStream(request))
+                .thenReturn(Flux.<ChatClientResponse>never().doOnCancel(() -> cancelled.set(true)));
         var subscription = advisor.adviseStream(request, chain).subscribe();
         subscription.dispose();
         assertThat(cancelled).isTrue();
@@ -140,10 +146,12 @@ class AdvisorTests {
         when(store.similaritySearch(any(SearchRequest.class))).thenReturn(List.of(old, oversized, recent));
         var advisor = new ProductionVectorMemoryAdvisor(store, 4, 0.72, 256, 100, true);
         var request = ChatClientRequest.builder().prompt(new Prompt("我的偏好是什么"))
-                .context(Map.of(ProductionVectorMemoryAdvisor.TENANT_ID, "tenant", ProductionVectorMemoryAdvisor.MEMORY_OWNER_ID, "user"))
+                .context(Map.of(ProductionVectorMemoryAdvisor.TENANT_ID, "tenant",
+                        ProductionVectorMemoryAdvisor.MEMORY_OWNER_ID, "user"))
                 .build();
         String augmented = advisor.before(request, null).prompt().getSystemMessage().getText();
-        String block = augmented.substring(augmented.indexOf("<long-term-memory>"), augmented.indexOf("</long-term-memory>") + "</long-term-memory>".length());
+        String block = augmented.substring(augmented.indexOf("<long-term-memory>"),
+                augmented.indexOf("</long-term-memory>") + "</long-term-memory>".length());
         DocumentBuilderFactory.newInstance().newDocumentBuilder()
                 .parse(new ByteArrayInputStream(block.getBytes(StandardCharsets.UTF_8)));
         assertThat(block).contains("&lt;中文&gt;", "&amp;", "😀");
@@ -169,7 +177,10 @@ class AdvisorTests {
 
     public static class CounterTool {
         final AtomicInteger calls = new AtomicInteger();
+
         @Tool(description = "计数")
-        public int increment() { return calls.incrementAndGet(); }
+        public int increment() {
+            return calls.incrementAndGet();
+        }
     }
 }

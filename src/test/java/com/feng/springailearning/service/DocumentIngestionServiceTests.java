@@ -52,7 +52,8 @@ class DocumentIngestionServiceTests {
         VectorStore store = mock(VectorStore.class);
         doThrow(new IllegalStateException("模拟 Embedding 失败")).when(store).add(anyList());
         var service = new DocumentIngestionService(store);
-        assertThatThrownBy(() -> service.ingestFile(new ByteArrayResource("Spring AI notes".getBytes(StandardCharsets.UTF_8))))
+        assertThatThrownBy(
+                () -> service.ingestFile(new ByteArrayResource("Spring AI notes".getBytes(StandardCharsets.UTF_8))))
                 .isInstanceOf(IllegalStateException.class);
         verify(store, never()).delete(any(Filter.Expression.class));
     }
@@ -74,7 +75,10 @@ class DocumentIngestionServiceTests {
         VectorStore store = mock(VectorStore.class);
         var service = new DocumentIngestionService(store);
         var resource = new ByteArrayResource("Spring AI 文档入库测试。".repeat(300).getBytes(StandardCharsets.UTF_8)) {
-            @Override public String getFilename() { return "sample.txt"; }
+            @Override
+            public String getFilename() {
+                return "sample.txt";
+            }
         };
         service.ingestFile(resource);
         ArgumentCaptor<List<Document>> chunks = ArgumentCaptor.forClass(List.class);
@@ -83,6 +87,7 @@ class DocumentIngestionServiceTests {
             assertThat(document.getText()).isNotBlank();
             assertThat(document.getMetadata()).containsEntry("filename", "sample.txt");
         });
-        assertThat(chunks.getValue().stream().map(document -> document.getMetadata().get("ingest_time")).distinct()).hasSize(1);
+        assertThat(chunks.getValue().stream().map(document -> document.getMetadata().get("ingest_time")).distinct())
+                .hasSize(1);
     }
 }

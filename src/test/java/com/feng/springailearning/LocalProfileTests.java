@@ -33,10 +33,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = "spring.ai.openai.api-key=test-only-key")
 class LocalProfileTests {
 
-    @Autowired ApplicationContext context;
-    @Autowired WebApplicationContext webContext;
-    @Autowired ChatMemory memory;
-    @Autowired ChatMemoryRepository repository;
+    @Autowired
+    ApplicationContext context;
+    @Autowired
+    WebApplicationContext webContext;
+    @Autowired
+    ChatMemory memory;
+    @Autowired
+    ChatMemoryRepository repository;
 
     @Test
     void startsWithoutRedisChromaEmbeddingOrRag() {

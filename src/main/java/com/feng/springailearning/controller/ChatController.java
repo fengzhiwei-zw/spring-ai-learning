@@ -32,9 +32,11 @@ public class ChatController {
      * 1. 基础同步调用
      */
     @GetMapping("")
-    public String chat(@RequestParam @NotBlank @Size(max = 16000) String msg, @RequestParam(required = false) String sessionId, HttpSession session) {
+    public String chat(@RequestParam @NotBlank @Size(max = 16000) String msg,
+            @RequestParam(required = false) String sessionId, HttpSession session) {
         return AiResponses.text(chatClient.prompt()
-                .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID, ConversationIds.resolve(sessionId, session)))
+                .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID,
+                        ConversationIds.resolve(sessionId, session)))
                 .user(msg)
                 .call()
                 .content());
@@ -44,9 +46,11 @@ public class ChatController {
      * 2. 同步调用 - 返回详细信息
      */
     @GetMapping("/detail")
-    public Map<String, Object> chatDetail(@RequestParam @NotBlank @Size(max = 16000) String msg, @RequestParam(required = false) String sessionId, HttpSession session) {
+    public Map<String, Object> chatDetail(@RequestParam @NotBlank @Size(max = 16000) String msg,
+            @RequestParam(required = false) String sessionId, HttpSession session) {
         ChatResponse response = chatClient.prompt()
-                .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID, ConversationIds.resolve(sessionId, session)))
+                .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID,
+                        ConversationIds.resolve(sessionId, session)))
                 .user(msg)
                 .call()
                 .chatResponse();
@@ -67,16 +71,18 @@ public class ChatController {
     /**
      * 3. 流式调用 - SSE 打字机效果
      * curl -N --get \
-     *      --data-urlencode "msg=用一句话介绍你自己" \
-     *      <a href="http://localhost:8080/chat/stream">...</a>
+     * --data-urlencode "msg=用一句话介绍你自己" \
+     * <a href="http://localhost:8080/chat/stream">...</a>
      */
     @GetMapping(value = "/stream", produces = "text/event-stream;charset=UTF-8")
-    public Flux<String> chatStream(@RequestParam @NotBlank @Size(max = 16000) String msg, @RequestParam(required = false) String sessionId, HttpSession session) {
+    public Flux<String> chatStream(@RequestParam @NotBlank @Size(max = 16000) String msg,
+            @RequestParam(required = false) String sessionId, HttpSession session) {
         return chatClient.prompt()
-                .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID, ConversationIds.resolve(sessionId, session)))
+                .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID,
+                        ConversationIds.resolve(sessionId, session)))
                 .user(msg)
-                .stream()         // 触发流式调用
-                .content();       // 返回 Flux<String>，每个元素是一小段文本
+                .stream() // 触发流式调用
+                .content(); // 返回 Flux<String>，每个元素是一小段文本
     }
 
     /**
@@ -85,9 +91,11 @@ public class ChatController {
     @GetMapping("/role")
     public String chatWithRole(
             @RequestParam @NotBlank @Size(max = 16000) String msg,
-            @RequestParam(defaultValue = "资深Java架构师") @NotBlank @Size(max = 100) String role, @RequestParam(required = false) String sessionId, HttpSession session) {
+            @RequestParam(defaultValue = "资深Java架构师") @NotBlank @Size(max = 100) String role,
+            @RequestParam(required = false) String sessionId, HttpSession session) {
         return AiResponses.text(chatClient.prompt()
-                .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID, ConversationIds.resolve(sessionId, session)))
+                .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID,
+                        ConversationIds.resolve(sessionId, session)))
                 .system(sys -> {
                     sys.text("你是一位{role}，回答要专业且简洁");
                     sys.param("role", role);
@@ -100,10 +108,12 @@ public class ChatController {
     /**
      * 5. 带参数调优的调用
      */
-    @GetMapping({"/creative", "/chat/creative"})
-    public String chatCreative(@RequestParam @NotBlank @Size(max = 16000) String msg, @RequestParam(required = false) String sessionId, HttpSession session) {
+    @GetMapping({ "/creative", "/chat/creative" })
+    public String chatCreative(@RequestParam @NotBlank @Size(max = 16000) String msg,
+            @RequestParam(required = false) String sessionId, HttpSession session) {
         return AiResponses.text(chatClient.prompt()
-                .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID, ConversationIds.resolve(sessionId, session)))
+                .advisors(advisorSpec -> advisorSpec.param(ChatMemory.CONVERSATION_ID,
+                        ConversationIds.resolve(sessionId, session)))
                 .user(msg)
                 .options(OpenAiChatOptions.builder()
                         .temperature(0.9)

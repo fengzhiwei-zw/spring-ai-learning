@@ -40,13 +40,12 @@ public class Stage4Controller {
             @Min(0) Integer age,
             String city,
             String job,
-            List<String> skills
-    ) {
+            List<String> skills) {
     }
 
     @GetMapping("/model")
     public String model(@RequestParam @NotBlank @Size(max = 16000) String msg,
-                        @RequestParam(required = false) String sessionId, HttpSession session) {
+            @RequestParam(required = false) String sessionId, HttpSession session) {
         String conversationId = ConversationIds.resolve(sessionId, session);
         UserMessage userMessage = new UserMessage(msg);
         ChatResponse response = chatModel.call(prompt(conversationId, userMessage, null));
@@ -57,7 +56,7 @@ public class Stage4Controller {
 
     @GetMapping("/format")
     public UserProfile format(@RequestParam @NotBlank @Size(max = 16000) String msg,
-                              @RequestParam(required = false) String sessionId, HttpSession session) {
+            @RequestParam(required = false) String sessionId, HttpSession session) {
         String conversationId = ConversationIds.resolve(sessionId, session);
         BeanOutputConverter<UserProfile> converter = new BeanOutputConverter<>(UserProfile.class);
         UserMessage userMessage = new UserMessage("请分析下面的信息：\n" + msg);
@@ -72,7 +71,8 @@ public class Stage4Controller {
     private Prompt prompt(String conversationId, UserMessage userMessage, String format) {
         List<Message> messages = new ArrayList<>();
         String system = "你是一名Java专家，回答问题要专业、简洁。";
-        if (format != null) system += "\n" + format;
+        if (format != null)
+            system += "\n" + format;
         messages.add(new SystemMessage(system));
         chatMemory.get(conversationId).stream()
                 .filter(message -> !(message instanceof SystemMessage))

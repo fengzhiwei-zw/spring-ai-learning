@@ -32,14 +32,17 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.core.Ordered;
 import org.jspecify.annotations.Nullable;
 import redis.clients.jedis.RedisClient;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.web.client.RestClient;
 
 import java.time.Duration;
+import java.net.http.HttpClient;
 
 @Configuration
 public class ChatClientConfig {
 
     @Bean
-    @Profile("!local")
+    @Profile("prod")
     public EmbeddingModel embeddingModel(
             @Value("${spring.ai.openai.base-url}") String baseUrl,
             @Value("${spring.ai.openai.api-key}") String apiKey,
@@ -59,23 +62,36 @@ public class ChatClientConfig {
     }
 
     @Bean
-    @Profile("!local")
-    public ChromaApi chromaApi(@Value("${app.ai.chroma-base-url}") String baseUrl) {
+    @Profile("prod")
+    public ChromaApi chromaApi(
+            @Value("${app.ai.chroma.base-url}") String baseUrl,
+            @Value("${app.ai.chroma.key-token:}") String keyToken,
+            @Value("${app.ai.chroma.connect-timeout:5s}") Duration connectTimeout,
+            @Value("${app.ai.chroma.read-timeout:30s}") Duration readTimeout) {
+        var requestFactory = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().connectTimeout(connectTimeout).build());
+        requestFactory.setReadTimeout(readTimeout);
         return ChromaApi.builder()
                 .baseUrl(baseUrl)
-                .build();
+                .restClientBuilder(RestClient.builder().requestFactory(requestFactory))
+                .build().withKeyToken(keyToken);
     }
 
     /**
      * 知识库向量存储（RAG 专用）
      */
     @Bean
-    @Profile("!local")
+    @Profile("prod")
     public VectorStore knowledgeVectorStore(ChromaApi chromaApi, EmbeddingModel embeddingModel,
-            @Value("${app.ai.knowledge-collection}") String collection) {
+            @Value("${app.ai.knowledge-collection}") String collection,
+            @Value("${app.ai.chroma.tenant-name}") String tenant,
+            @Value("${app.ai.chroma.database-name}") String database,
+            @Value("${app.ai.chroma.initialize-schema}") boolean initializeSchema) {
         return ChromaVectorStore.builder(chromaApi, embeddingModel)
                 .collectionName(collection)
-                .initializeSchema(true)
+                .tenantName(tenant)
+                .databaseName(database)
+                .initializeSchema(initializeSchema)
                 .build();
     }
 
@@ -83,18 +99,23 @@ public class ChatClientConfig {
      * 对话记忆专用向量存储（与知识库分开，避免污染）
      */
     @Bean
-    @Profile("!local")
+    @Profile("prod")
     public VectorStore memoryVectorStore(ChromaApi chromaApi, EmbeddingModel embeddingModel,
-            @Value("${app.ai.memory-collection}") String collection) {
+            @Value("${app.ai.memory-collection}") String collection,
+            @Value("${app.ai.chroma.tenant-name}") String tenant,
+            @Value("${app.ai.chroma.database-name}") String database,
+            @Value("${app.ai.chroma.initialize-schema}") boolean initializeSchema) {
         return ChromaVectorStore.builder(chromaApi, embeddingModel)
                 .collectionName(collection)
-                .initializeSchema(true)
+                .tenantName(tenant)
+                .databaseName(database)
+                .initializeSchema(initializeSchema)
                 .build();
     }
 
     /** 查询改写、知识检索与空上下文回退。 */
     @Bean
-    @Profile("!local")
+    @Profile("prod")
     public RetrievalAugmentationAdvisor retrievalAugmentationAdvisor(
             @Qualifier("knowledgeVectorStore") VectorStore knowledgeVectorStore,
             ChatClient.Builder chatClientBuilder) {
@@ -112,12 +133,12 @@ public class ChatClientConfig {
                 .build();
 
         return RetrievalAugmentationAdvisor.builder()
-                .queryTransformers(rewriteTransformer)          // 查询改写
+                .queryTransformers(rewriteTransformer) // 查询改写
                 .documentRetriever(documentRetriever)
                 // 空知识库时保留原问题，使普通聊天和工具调用仍可继续。
                 .queryAugmenter(ContextualQueryAugmenter.builder().allowEmptyContext(true).build())
-                // .documentPostProcessors(...)               // 可加重排、去重等
-                .order(Ordered.HIGHEST_PRECEDENCE + 200)        // 优先执行 RAG
+                // .documentPostProcessors(...) // 可加重排、去重等
+                .order(Ordered.HIGHEST_PRECEDENCE + 200) // 优先执行 RAG
                 .build();
     }
 
@@ -125,14 +146,14 @@ public class ChatClientConfig {
      * 基于向量的长期对话记忆
      */
     @Bean
-    @Profile("!local")
+    @Profile("prod")
     public ProductionVectorMemoryAdvisor vectorStoreChatMemoryAdvisor(
             @Qualifier("memoryVectorStore") VectorStore memoryVectorStore) {
         return new ProductionVectorMemoryAdvisor(memoryVectorStore);
     }
 
     @Bean
-    @Profile("!local")
+    @Profile("prod")
     public RedisChatMemoryRepository redisChatMemoryRepository(
             RedisClient jedisClient, RedisChatMemoryProperties properties) {
         // 手动声明仓库会使自动配置退让，因此必须在这里应用仓库属性。
@@ -178,9 +199,9 @@ public class ChatClientConfig {
     @Bean
     @Primary
     public ChatClient chatClient(ChatClient.Builder builder, ChatMemory chatMemory,
-                                 @Nullable RetrievalAugmentationAdvisor retrievalAugmentationAdvisor,
-                                 @Value("${app.ai.max-tool-rounds:5}") int maxToolRounds,
-                                 @Value("${app.ai.max-tool-calls:10}") int maxToolCalls) {
+            @Nullable RetrievalAugmentationAdvisor retrievalAugmentationAdvisor,
+            @Value("${app.ai.max-tool-rounds:5}") int maxToolRounds,
+            @Value("${app.ai.max-tool-calls:10}") int maxToolCalls) {
         var client = baseClient(builder, chatMemory)
                 .defaultAdvisors(new LimitedToolCallingAdvisor(maxToolRounds, maxToolCalls));
         if (retrievalAugmentationAdvisor != null) {

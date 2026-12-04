@@ -67,10 +67,21 @@ class ChatControllerTests {
     @Test
     void detailAcceptsMissingUsageAndRejectsEmptyResponses() throws Exception {
         Usage unavailable = new Usage() {
-            public Integer getPromptTokens() { return null; }
-            public Integer getCompletionTokens() { return null; }
-            public Integer getTotalTokens() { return null; }
-            public Object getNativeUsage() { return null; }
+            public Integer getPromptTokens() {
+                return null;
+            }
+
+            public Integer getCompletionTokens() {
+                return null;
+            }
+
+            public Integer getTotalTokens() {
+                return null;
+            }
+
+            public Object getNativeUsage() {
+                return null;
+            }
         };
         model.responder = prompt -> new ChatResponse(StubChatModel.reply("正常回答").getResults(),
                 ChatResponseMetadata.builder().model(null).usage(unavailable).build());
@@ -85,7 +96,7 @@ class ChatControllerTests {
 
     @Test
     void correctedCreativePathKeepsOldAlias() throws Exception {
-        for (String path : new String[]{"/chat/creative", "/chat/chat/creative"}) {
+        for (String path : new String[] { "/chat/creative", "/chat/chat/creative" }) {
             mvc.perform(get(path).param("msg", "写一首诗")).andExpect(status().isOk());
             assertThat(model.requests.getLast().getOptions().getTemperature()).isEqualTo(0.9);
             assertThat(model.requests.getLast().getOptions().getMaxTokens()).isEqualTo(800);
